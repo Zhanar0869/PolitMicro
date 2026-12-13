@@ -1,66 +1,66 @@
-# PolitMicro audit plan
+# План работ по результатам аудита PolitMicro
 
-## Audit snapshot
+## Краткие итоги аудита
 
-- The copied `main` branch is a single-page prototype in `index.html`; there is no package manifest, test suite, or build configuration.
-- The course data describes 66 micro-lessons, while 10 lessons are currently implemented and reachable. The interface labels the prototype and marks unfinished content.
-- Lesson progress, quiz answers, review scheduling, and tutor messages are held in memory. Only the selected language is stored in `localStorage`.
-- The tutor is a canned demo, not a connected AI service. The teacher dashboard also identifies its numbers as sample data.
+- Скопированная ветка `main` — одностраничный прототип в файле `index.html`; манифеста пакетов, тестов и конфигурации сборки нет.
+- В программе курса перечислено 66 микроуроков, но интерактивно доступны 10. Интерфейс обозначает проект как прототип, а незавершённые уроки — как находящиеся в разработке.
+- Прогресс обучения, ответы на вопросы, расписание повторения и переписка с тьютором хранятся только в оперативной памяти. В `localStorage` сохраняется лишь выбранный язык.
+- Тьютор использует заранее подготовленные ответы и не подключён к ИИ-сервису. На панели преподавателя также указано, что статистика приведена для примера.
 
-## Prioritized work
+## Приоритетный план
 
-### P0 — Render user-provided tutor text safely
+### P0 — Безопасно отображать текст, введённый в тьюторе
 
-**Finding:** Free-form input is stored as chat text in `reply()` and later interpolated into an HTML string assigned to `#app.innerHTML`. The `esc()` helper currently returns its input unchanged and is not used. This creates an unsafe HTML rendering path for text entered by the user.
+**Проблема:** Текст из поля ввода сохраняется в истории чата функцией `reply()`, а затем вставляется в HTML-строку, присваиваемую `#app.innerHTML`. Функция `esc()` возвращает исходный текст без изменений и не используется. Поэтому введённый пользователем текст может быть интерпретирован как HTML.
 
-**Work:** Render chat text as text (for example, with text nodes/`textContent`) or consistently encode it at the HTML boundary. Remove or replace the no-op helper, and review every dynamic value that reaches the HTML renderer.
+**Работы:** Отображать сообщения как обычный текст — например, с помощью текстовых узлов или `textContent` — либо надёжно экранировать данные при вставке в HTML. Удалить или заменить пустую функцию `esc()`. Проверить все динамические значения, попадающие в HTML.
 
-**Done when:** Entered markup is displayed literally and cannot create elements or run event handlers; ordinary Russian/Kazakh chat and canned responses still render correctly; a regression test covers the input case.
+**Готово, если:** Введённая HTML-разметка отображается как текст и не создаёт элементы или обработчики событий; обычные сообщения и готовые ответы на русском и казахском по-прежнему работают; добавлен регрессионный тест.
 
-### P1 — Define and implement progress persistence
+### P1 — Определить и реализовать сохранение прогресса
 
-**Finding:** A reload resets completion, answers, review intervals, and chat; only the language preference survives.
+**Проблема:** После перезагрузки страницы сбрасываются пройденные уроки, ответы, интервалы повторения и переписка. Сохраняется только выбранный язык.
 
-**Work:** Decide which learning state should persist, define a versioned storage shape and reset/migration behavior, then persist and restore that state. Keep demo state clearly distinguished from real learner records.
+**Работы:** Определить, какие учебные данные должны сохраняться, разработать версионируемый формат хранения и правила сброса или миграции, затем реализовать сохранение и восстановление данных. Чётко отделить демонстрационные данные от реальных результатов учащихся.
 
-**Done when:** The agreed state survives reloads, invalid or outdated saved data is handled safely, and users can reset progress without losing unrelated preferences.
+**Готово, если:** Согласованные данные сохраняются после перезагрузки; повреждённые или устаревшие данные обрабатываются безопасно; пользователь может сбросить прогресс, не теряя остальные настройки.
 
-### P1 — Add focused behavior tests and smoke checks
+### P1 — Добавить целевые тесты и проверки основных сценариев
 
-**Finding:** There is no automated test or build setup, despite interactive navigation, lesson steps, scoring, and review scheduling.
+**Проблема:** Для интерактивной навигации, уроков, проверки знаний и планирования повторений нет автоматических тестов и сборки.
 
-**Work:** Establish a lightweight test setup and cover the highest-risk behaviors: safe tutor rendering, lesson answer gating/completion, quiz scoring, review interval updates, and language selection. Add a browser smoke check for direct section links and mobile layout.
+**Работы:** Настроить лёгкую тестовую инфраструктуру и проверить наиболее важные сценарии: безопасное отображение текста тьютора, прохождение урока и допуск к следующему шагу, подсчёт результатов теста, изменение интервалов повторения и выбор языка. Добавить проверку основных сценариев в браузере, включая прямые ссылки на разделы и мобильную ширину экрана.
 
-**Done when:** Tests run from a documented command and the core flows pass in both languages.
+**Готово, если:** Тесты запускаются одной документированной командой, а основные сценарии проходят на обоих языках.
 
-### P2 — Separate application code and curriculum data
+### P2 — Разделить приложение и учебные материалы
 
-**Finding:** Styling, UI, state transitions, and a large bilingual curriculum dataset are all embedded in one 636-line HTML file.
+**Проблема:** Стили, интерфейс, управление состоянием и большой двуязычный набор учебных материалов находятся в одном HTML-файле объёмом 636 строк.
 
-**Work:** After the safety and behavior baselines are in place, split styles, application logic, and lesson data into focused files without changing the prototype’s behavior.
+**Работы:** После устранения проблем безопасности и создания тестовой основы разделить стили, логику приложения и данные уроков на отдельные файлы, не меняя поведение прототипа.
 
-**Done when:** The page remains runnable as a static app, all 10 current lesson flows work, and the test suite passes after the move.
+**Готово, если:** Приложение по-прежнему запускается как статический сайт, все 10 доступных уроков работают, а тесты проходят после разделения.
 
-### P2 — Improve navigation and operational polish
+### P2 — Улучшить навигацию и работу без подключения к сети
 
-**Finding:** Section changes use `history.replaceState`, so normal browser Back/Forward navigation does not step through prior sections. The page also relies on Google Fonts for its preferred typeface.
+**Проблема:** При переходе между разделами используется `history.replaceState`, поэтому кнопки «Назад» и «Вперёд» в браузере не возвращают к предыдущим разделам. Основной шрифт загружается с Google Fonts.
 
-**Work:** Choose intended Back/Forward behavior and use history entries or explicit navigation accordingly. Confirm the system-font fallback is acceptable offline, or provide a privacy/offline-friendly font option.
+**Работы:** Определить ожидаемое поведение кнопок браузера и при необходимости сохранять переходы в истории. Проверить читаемость системного шрифта без сети либо предусмотреть вариант шрифта, удобный для офлайн-режима и приватности.
 
-**Done when:** Section navigation behaves consistently with the chosen history model, direct hash links continue to work, and the UI remains legible offline.
+**Готово, если:** Навигация соответствует выбранной модели истории, прямые ссылки с хешами продолжают работать, а интерфейс остаётся читаемым без интернета.
 
-### P3 — Expand beyond the prototype
+### P3 — Расширить прототип
 
-**Finding:** Only 10 of the 66 planned lessons are interactive; tutor responses and teacher metrics are demo data.
+**Проблема:** Интерактивно доступны только 10 из 66 запланированных уроков; ответы тьютора и показатели панели преподавателя — демонстрационные.
 
-**Work:** Prioritize and add the remaining curriculum content. Treat a real AI tutor or teacher analytics as separate product work requiring service, privacy, and data requirements; do not present canned responses or sample metrics as live functionality.
+**Работы:** Определить приоритеты и подготовить материалы для оставшихся уроков. Подключение ИИ-тьютора и создание аналитики для преподавателей рассматривать как отдельные продуктовые задачи с требованиями к сервисам, конфиденциальности и данным. Не выдавать заготовленные ответы и примеры статистики за действующие функции.
 
-**Done when:** Published lesson coverage is explicit and any live service-backed feature is clearly distinguished from demo behavior.
+**Готово, если:** Объём доступных уроков явно обозначен, а любые функции, работающие через сервисы, отличимы от демонстрационного режима.
 
-## Suggested order
+## Рекомендуемый порядок работ
 
-1. Make dynamic tutor rendering safe and add its regression test.
-2. Add focused tests for current behavior.
-3. Decide and implement progress persistence.
-4. Split the single file while preserving the tested behavior.
-5. Improve navigation/offline behavior, then expand the prototype based on product priorities.
+1. Сделать безопасным отображение пользовательского ввода в тьюторе и добавить регрессионный тест.
+2. Добавить целевые тесты для существующих сценариев.
+3. Определить и реализовать сохранение прогресса.
+4. Разделить код на файлы, сохранив проверенное поведение.
+5. Улучшить навигацию и офлайн-работу, затем расширять прототип согласно приоритетам продукта.
