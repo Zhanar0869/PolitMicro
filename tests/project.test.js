@@ -39,3 +39,12 @@ test('navigation uses browser history and offline assets exist', () => {
   assert.ok(fs.existsSync(path.join(root, 'sw.js')));
   assert.ok(fs.existsSync(path.join(root, 'manifest.webmanifest')));
 });
+
+test('course contains only the four retained modules', () => {
+  const js = read('app.js');
+  const modules = js.match(/var MODS=\[([\s\S]*?)\n\];/);
+  assert.ok(modules);
+  assert.doesNotMatch(modules[1], /Выборы и партии|Идеологии|Гражданское общество и политическая культура|Международная политика/);
+  assert.match(js, /4 модуля, 8 недель/);
+  assert.match(js, /var TOTAL=MODS\.reduce/);
+});
