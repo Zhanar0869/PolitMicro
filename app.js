@@ -1,6 +1,31 @@
 var L_KEYS=['ru','kk'];
+var STORAGE_KEY='politmicro.state.v1';
 var S={lang:'ru',view:'course',step:0,ans:{},day:0,flipped:false,last:'',chat:[],sel:{},checked:false,fin:{},lesson:'pol'};
-try{var sl=localStorage.getItem('pm-lang');if(sl==='ru'||sl==='kk')S.lang=sl}catch(e){}
+
+function saveState(){
+  try{localStorage.setItem(STORAGE_KEY,JSON.stringify({version:1,state:S,deck:DECK}))}catch(e){}
+}
+function loadState(){
+  try{
+    var saved=JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if(!saved||saved.version!==1||!saved.state)return;
+    var allowed=['lang','view','step','ans','day','flipped','last','chat','sel','checked','fin','lesson'];
+    allowed.forEach(function(key){
+      if(saved.state[key]!==undefined)S[key]=saved.state[key];
+    });
+    if(S.lang!=='ru'&&S.lang!=='kk')S.lang='ru';
+    if(VIEWS.indexOf(S.view)<0)S.view='course';
+    if(typeof LES==='object'&&!LES[S.lesson])S.lesson='pol';
+    if(saved.deck&&Array.isArray(saved.deck)){
+      saved.deck.forEach(function(card,i){
+        if(DECK[i]&&typeof card.box==='number'&&typeof card.due==='number'){
+          DECK[i].box=card.box;
+          DECK[i].due=card.due;
+        }
+      });
+    }
+  }catch(e){}
+}
 var VIEWS=['course','lesson','review','tutor','check','teacher'];
 var h0=(location.hash||'').slice(1);if(VIEWS.indexOf(h0)>-1)S.view=h0;
 function L(a){return a[S.lang==='ru'?0:1]}
@@ -354,6 +379,7 @@ var PROMPTS=[
 ];
 var DEFAULT_REPLY=['В демо-версии я отвечаю на заготовленные подсказки. В рабочей версии здесь отвечает ИИ строго по материалам курса и просит уточнить, если вопрос выходит за их рамки.','Демо-нұсқада мен дайын кеңестерге жауап беремін. Жұмыс нұсқасында мұнда ЖИ тек курс материалдары бойынша жауап береді және сұрақ олардан шықса, нақтылауды сұрайды.'];
 S.chat=[{who:'ai',t:['Я тьютор курса. Спросите про урок или выберите подсказку ниже.','Мен курс тьюторымын. Сабақ туралы сұраңыз немесе төмендегі кеңесті таңдаңыз.']}];
+loadState();
 
 var CHK=[
  [['Макс Вебер выделил три типа легитимности власти.','Макс Вебер биліктің легитимділігінің үш түрін бөлді.'],true,null],
@@ -375,7 +401,7 @@ function view_course(){
   var done=Object.keys(S.fin).length;var pct=Math.round(done/TOTAL*100);
   var h='<section class="card"><h2>'+L(['Курс «Политология»','«Саясаттану» курсы'])+'</h2>'+
    '<p class="sub" style="margin-top:6px">'+L(['8 модулей, 15 недель, один результат обучения на каждый микроурок.','8 модуль, 15 апта, әр микросабақта бір оқу нәтижесі.'])+'</p>'+
-   '<div class="row" style="margin-top:14px;justify-content:space-between"><span style="font-weight:600">'+L(['Пройдено микроуроков','Өтілген микросабақтар'])+': '+done+' / '+TOTAL+'</span></div>'+
+   '<div class="row" style="margin-top:14px;justify-content:space-between"><span style="font-weight:600">'+L(['Пройдено микроуроков','Өтілген микросабақтар'])+': '+done+' / '+TOTAL+'</span><button class="btn" data-a="reset">'+L(['Сбросить прогресс','Прогресті тазалау'])+'</button></div>'+
    '<div class="bar" style="margin-top:8px"><i style="width:'+pct+'%"></i></div></section>';
   h+='<div class="grid">';
   MODS.forEach(function(m,i){
@@ -485,14 +511,24 @@ function render(){
   document.getElementById('app').innerHTML=h;
   document.documentElement.lang=S.lang==='ru'?'ru':'kk';
   var ch=document.getElementById('chat');if(ch)ch.scrollTop=ch.scrollHeight;
+  saveState();
 }
-function go(v){S.view=v;try{history.replaceState(null,'','#'+v)}catch(e){location.hash=v}render()}
+function go(v){
+  S.view=v;
+  var hash='#'+v;
+  if(location.hash!==hash)history.pushState({view:v},'',hash);
+  render();
+}
 function reply(txt,isPrompt){
   S.chat.push({who:'me',t:[txt,txt]});S.chat.push({who:'ai',t:isPrompt||DEFAULT_REPLY});render();
 }
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-a]');if(!b||b.disabled)return;var a=b.dataset.a,d=b.dataset;
   if(a==='lang'){S.lang=d.l;try{localStorage.setItem('pm-lang',S.lang)}catch(x){}render()}
+  else if(a==='reset'){
+    try{localStorage.removeItem(STORAGE_KEY)}catch(x){}
+    location.reload();
+  }
   else if(a==='nav')go(d.v);
   else if(a==='open'){S.lesson=d.l;S.step=0;go('lesson')}
   else if(a==='next'){S.step=Math.min(4,S.step+1);render()}
@@ -515,4 +551,8 @@ document.addEventListener('submit',function(e){
   var n=document.getElementById('msg');if(n)n.focus();
 });
 window.addEventListener('hashchange',function(){var v=location.hash.slice(1);if(VIEWS.indexOf(v)>-1&&v!==S.view){S.view=v;render()}});
+window.addEventListener('popstate',function(){var v=(location.hash||'').slice(1);if(VIEWS.indexOf(v)>-1&&v!==S.view){S.view=v;render()}});
+if('serviceWorker' in navigator){
+  window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){})});
+}
 render();

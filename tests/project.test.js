@@ -1,0 +1,41 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+
+test('HTML links external stylesheet and script', () => {
+  const html = read('index.html');
+  assert.match(html, /href="styles\.css"/);
+  assert.match(html, /src="app\.js"/);
+  assert.doesNotMatch(html, /<style>/);
+  assert.doesNotMatch(html, /<script>/);
+});
+
+test('user chat input is escaped before HTML rendering', () => {
+  const js = read('app.js');
+  assert.match(js, /replace\(\/&\/g,'&amp;'\)/);
+  assert.match(js, /replace\(\/<\/g,'&lt;'\)/);
+  assert.match(js, /S\.chat\.forEach\(function\(m\).*esc\(L\(m\.t\)\)/);
+});
+
+test('state storage is versioned and supports reload reset', () => {
+  const js = read('app.js');
+  assert.match(js, /politmicro\.state\.v1/);
+  assert.match(js, /saved\.version!==1/);
+  assert.match(js, /data-a="reset"/);
+  assert.match(js, /localStorage\.removeItem\(STORAGE_KEY\)/);
+});
+
+test('navigation uses browser history and offline assets exist', () => {
+  const js = read('app.js');
+  const html = read('index.html');
+  assert.match(js, /history\.pushState/);
+  assert.match(js, /window\.addEventListener\('popstate'/);
+  assert.match(js, /navigator\.serviceWorker\.register/);
+  assert.match(html, /manifest\.webmanifest/);
+  assert.ok(fs.existsSync(path.join(root, 'sw.js')));
+  assert.ok(fs.existsSync(path.join(root, 'manifest.webmanifest')));
+});
