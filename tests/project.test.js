@@ -48,3 +48,13 @@ test('course contains only the four retained modules', () => {
   assert.match(js, /4 модуля, 8 недель/);
   assert.match(js, /var TOTAL=MODS\.reduce/);
 });
+
+test('lesson supports keyboard steps, print layout, and no-JavaScript fallback', () => {
+  const js = read('app.js');
+  const css = read('styles.css');
+  const html = read('index.html');
+  assert.match(js, /e\.key==='ArrowRight'/);
+  assert.match(js, /e\.key==='ArrowLeft'/);
+  assert.match(css, /@media print/);
+  assert.match(html, /<noscript>/);
+});

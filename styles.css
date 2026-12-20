@@ -105,3 +105,13 @@ form.send input{flex:1;min-width:0;font:inherit;padding:10px 12px;border:1px sol
 .hbar b{text-align:right;font-variant-numeric:tabular-nums}
 @media (max-width:520px){.hbar{grid-template-columns:1fr 44px}.hbar .bar{grid-column:1/-1;order:3}.steps div span{font-size:.68rem}}
 @media (prefers-reduced-motion:no-preference){.bar>i{transition:width .3s}}
+
+@media print{
+  body{background:#fff;color:#000;padding:0;font-size:11pt}
+  .wrap{max-width:none}
+  header .lang,nav,.btn,.chip,form.send,.steps{display:none!important}
+  .card,.mod,.types div,.fcard,.sent{border:1px solid #aaa;background:#fff;color:#000;break-inside:avoid}
+  .note,.fb{border:1px solid #aaa;background:#fff;color:#000}
+  .chat{max-height:none;overflow:visible}
+  main{margin-top:12px}
+}

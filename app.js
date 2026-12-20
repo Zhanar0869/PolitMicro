@@ -548,6 +548,18 @@ document.addEventListener('submit',function(e){
 });
 window.addEventListener('hashchange',function(){var v=location.hash.slice(1);if(VIEWS.indexOf(v)>-1&&v!==S.view){S.view=v;render()}});
 window.addEventListener('popstate',function(){var v=(location.hash||'').slice(1);if(VIEWS.indexOf(v)>-1&&v!==S.view){S.view=v;render()}});
+document.addEventListener('keydown',function(e){
+  if(S.view!=='lesson'||e.altKey||e.ctrlKey||e.metaKey)return;
+  var tag=e.target&&e.target.tagName;
+  if(tag==='INPUT'||tag==='TEXTAREA'||tag==='SELECT'||tag==='BUTTON')return;
+  if(e.key==='ArrowRight'){
+    var ls=LES[S.lesson];
+    var needAns=S.step===3&&ls.qs.some(function(q,qi){return S.ans[S.lesson+qi]===undefined});
+    if(!needAns&&S.step<4){S.step=S.step+1;render();e.preventDefault()}
+  }else if(e.key==='ArrowLeft'){
+    if(S.step>0){S.step=S.step-1;render();e.preventDefault()}
+  }
+});
 if('serviceWorker' in navigator){
   window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){})});
 }
