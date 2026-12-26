@@ -59,12 +59,12 @@ test('lesson supports keyboard steps, print layout, and no-JavaScript fallback',
   assert.match(html, /<noscript>/);
 });
 
-test('lesson collects question difficulty feedback through a backend API', () => {
+test('lesson collects question difficulty feedback through Supabase', () => {
   const js = read('app.js');
   const css = read('styles.css');
   assert.match(js, /Насколько вопрос был сложным/);
   assert.match(js, /data-r=/);
-  assert.match(js, /fetch\('\/api\/feedback'/);
+  assert.match(js, /rest\/v1\/feedback/);
   assert.match(js, /S\.feedback/);
   assert.match(css, /\.difficulty-btn/);
 });
@@ -75,4 +75,15 @@ test('server exposes feedback collection and summary endpoints', () => {
   assert.match(js, /url\.pathname==='\/api\/feedback\/summary'/);
   assert.match(js, /\['easy','medium','hard'\]/);
   assert.match(js, /feedback\.jsonl/);
+});
+
+test('feedback submissions use configured Supabase project', () => {
+  const js = read('app.js');
+  const sql = read('supabase-feedback.sql');
+  assert.match(js, /snuatassqxtdtfuvbskj\.supabase\.co/);
+  assert.match(js, /\/rest\/v1\/feedback/);
+  assert.match(js, /feedback_summary/);
+  assert.match(sql, /create table if not exists public\.feedback/);
+  assert.match(sql, /create policy "Anyone can submit feedback"/);
+  assert.match(sql, /rating in \('easy', 'medium', 'hard'\)/);
 });

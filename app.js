@@ -1,5 +1,7 @@
 var L_KEYS=['ru','kk'];
 var STORAGE_KEY='politmicro.state.v1';
+var SUPABASE_URL='https://snuatassqxtdtfuvbskj.supabase.co';
+var SUPABASE_PUBLISHABLE_KEY='sb_publishable_NflmL6wjbyP6tT-XeUoJrg__1TYYuLn';
 var S={lang:'ru',view:'course',step:0,ans:{},day:0,flipped:false,last:'',chat:[],sel:{},checked:false,fin:{},lesson:'pol',feedback:{}};
 
 function saveState(){
@@ -499,8 +501,11 @@ function view_check(){
   return h+'</section>';
 }
 function view_teacher(){
-  var h='<section class="card" style="display:flex;flex-direction:column;gap:16px"><div><h2>'+L(['Панель преподавателя','Оқытушы панелі'])+'</h2><p class="note" style="margin-top:10px">'+L(['Пример данных для показа макета, это не реальные результаты.','Бұл макетті көрсетуге арналған мысал деректер, нақты нәтиже емес.'])+'</p></div>'+
-   '<div class="stats"><div><b>24 / 28</b><span>'+L(['активных студентов за неделю','аптадағы белсенді студенттер'])+'</span></div><div><b>4</b><span>'+L(['не заходили более 5 дней','5 күннен астам кірмегендер'])+'</span></div><div><b>6,8</b><span>'+L(['мин, среднее время микроурока','мин, микросабақтың орташа уақыты'])+'</span></div></div>'+
+  var summary=S.feedbackSummary;
+  var total=summary?summary.total:0;
+  var counts=summary?summary.counts:{easy:0,medium:0,hard:0};
+  var h='<section class="card" style="display:flex;flex-direction:column;gap:16px"><div><h2>'+L(['Панель преподавателя','Оқытушы панелі'])+'</h2><p class="sub" style="margin-top:6px">'+L(['Статистика сложностей загружается из Supabase.','Сауалдардың күрделілік статистикасы Supabase-тен жүктеледі.'])+'</p></div>'+
+   '<div class="stats"><div><b>'+total+'</b><span>'+L(['всего оценок','жалпы баға'])+'</span></div><div><b>'+counts.easy+'</b><span>'+L(['легко','оңай'])+'</span></div><div><b>'+counts.medium+'</b><span>'+L(['средне','орташа'])+'</span></div><div><b>'+counts.hard+'</b><span>'+L(['тяжело','қиын'])+'</span></div></div>'+
    '<div><h3 style="margin-bottom:10px">'+L(['Где студенты чаще ошибаются в мини-практике, %','Студенттер шағын практикада жиі қателесетін тақырыптар, %'])+'</h3><div style="display:flex;flex-direction:column;gap:10px">';
   WEAK.forEach(function(w){h+='<div class="hbar"><span>'+L([w[0],w[1]])+'</span><div class="bar"><i style="width:'+w[2]*2+'%"></i></div><b>'+w[2]+'%</b></div>'});
   h+='</div></div><div><h3 style="margin-bottom:8px">'+L(['Частые вопросы к ИИ-тьютору','ЖИ-тьюторға жиі қойылатын сұрақтар'])+'</h3><ul class="pl"><li>'+L(['«Объясни разницу между легитимностью и легальностью»','«Легитимділік пен легалдылықтың айырмасын түсіндір»'])+'</li><li>'+L(['«Чем харизматический лидер отличается от популиста?»','«Харизматикалық көшбасшы популистен немен ерекшеленеді?»'])+'</li><li>'+L(['«Дай пример рационально-легальной власти»','«Рационалды-легальды биліктің мысалын бер»'])+'</li></ul></div></section>';
@@ -523,19 +528,24 @@ function go(v){
   var hash='#'+v;
   if(location.hash!==hash)history.pushState({view:v},'',hash);
   render();
+  if(v==='teacher')loadFeedbackSummary();
 }
 function reply(txt,isPrompt){
   S.chat.push({who:'me',t:[txt,txt]});S.chat.push({who:'ai',t:isPrompt||DEFAULT_REPLY});render();
 }
 function submitFeedback(question,rating){
-  var id=String(Date.now())+'-'+Math.random().toString(16).slice(2);
-  var payload={id:id,lesson:S.lesson,question:question,lang:S.lang,rating:rating};
-  fetch('/api/feedback',{
+  var payload={lesson:S.lesson,question:String(question),lang:S.lang,rating:rating};
+  fetch(SUPABASE_URL+'/rest/v1/feedback',{
     method:'POST',
-    headers:{'Content-Type':'application/json'},
+    headers:{
+      'Content-Type':'application/json',
+      'apikey':SUPABASE_PUBLISHABLE_KEY,
+      'Authorization':'Bearer '+SUPABASE_PUBLISHABLE_KEY,
+      'Prefer':'return=minimal'
+    },
     body:JSON.stringify(payload)
   }).then(function(response){
-    if(!response.ok)throw new Error('feedback_request_failed');
+    if(!response.ok)return response.text().then(function(text){throw new Error(text||'feedback_request_failed')});
   }).catch(function(){
     try{
       var queue=JSON.parse(localStorage.getItem('politmicro.feedback.queue')||'[]');
@@ -549,7 +559,7 @@ function retryFeedbackQueue(){
     var queue=JSON.parse(localStorage.getItem('politmicro.feedback.queue')||'[]');
     if(!queue.length)return;
     Promise.all(queue.map(function(payload){
-      return fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+      return fetch(SUPABASE_URL+'/rest/v1/feedback',{method:'POST',headers:{'Content-Type':'application/json','apikey':SUPABASE_PUBLISHABLE_KEY,'Authorization':'Bearer '+SUPABASE_PUBLISHABLE_KEY,'Prefer':'return=minimal'},body:JSON.stringify(payload)})
         .then(function(response){return response.ok?payload:null});
     })).then(function(sent){
       var delivered=sent.filter(Boolean).map(function(x){return x.id});
@@ -557,6 +567,28 @@ function retryFeedbackQueue(){
       localStorage.setItem('politmicro.feedback.queue',JSON.stringify(left));
     }).catch(function(){});
   }catch(e){}
+}
+function loadFeedbackSummary(){
+  fetch(SUPABASE_URL+'/rest/v1/rpc/feedback_summary',{
+    method:'POST',
+    headers:{
+      'Content-Type':'application/json',
+      'apikey':SUPABASE_PUBLISHABLE_KEY,
+      'Authorization':'Bearer '+SUPABASE_PUBLISHABLE_KEY
+    },
+    body:'{}'
+  }).then(function(response){
+    if(!response.ok)throw new Error('feedback_summary_failed');
+    return response.json();
+  }).then(function(rows){
+    var result=Array.isArray(rows)&&rows.length?rows[0]:null;
+    if(!result)return;
+    S.feedbackSummary={
+      total:Number(result.total||0),
+      counts:{easy:Number(result.easy||0),medium:Number(result.medium||0),hard:Number(result.hard||0)}
+    };
+    if(S.view==='teacher')render();
+  }).catch(function(){});
 }
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-a]');if(!b||b.disabled)return;var a=b.dataset.a,d=b.dataset;
@@ -612,3 +644,4 @@ if('serviceWorker' in navigator){
 }
 render();
 retryFeedbackQueue();
+if(S.view==='teacher')loadFeedbackSummary();
