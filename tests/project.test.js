@@ -87,3 +87,13 @@ test('feedback submissions use configured Supabase project', () => {
   assert.match(sql, /create policy "Anyone can submit feedback"/);
   assert.match(sql, /rating in \('easy', 'medium', 'hard'\)/);
 });
+
+test('teacher view requires Supabase authentication', () => {
+  const js = read('app.js');
+  const css = read('styles.css');
+  assert.match(js, /Авторизация преподавателя/);
+  assert.match(js, /auth\/v1\/token\?grant_type=password/);
+  assert.match(js, /politmicro\.supabase\.auth/);
+  assert.match(js, /if\(!S\.auth\)/);
+  assert.match(css, /\.auth-form/);
+});

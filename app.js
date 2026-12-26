@@ -2,7 +2,7 @@ var L_KEYS=['ru','kk'];
 var STORAGE_KEY='politmicro.state.v1';
 var SUPABASE_URL='https://snuatassqxtdtfuvbskj.supabase.co';
 var SUPABASE_PUBLISHABLE_KEY='sb_publishable_NflmL6wjbyP6tT-XeUoJrg__1TYYuLn';
-var S={lang:'ru',view:'course',step:0,ans:{},day:0,flipped:false,last:'',chat:[],sel:{},checked:false,fin:{},lesson:'pol',feedback:{}};
+var S={lang:'ru',view:'course',step:0,ans:{},day:0,flipped:false,last:'',chat:[],sel:{},checked:false,fin:{},lesson:'pol',feedback:{},auth:null,authError:''};
 
 function saveState(){
   try{localStorage.setItem(STORAGE_KEY,JSON.stringify({version:1,state:S,deck:DECK}))}catch(e){}
@@ -501,10 +501,18 @@ function view_check(){
   return h+'</section>';
 }
 function view_teacher(){
+  if(!S.auth){
+    var h='<section class="card auth-card"><div><h2>'+L(['Авторизация преподавателя','Оқытушы авторизациясы'])+'</h2><p class="sub" style="margin-top:6px">'+L(['Войдите через аккаунт Supabase, чтобы увидеть статистику обратной связи.','Кері байланыс статистикасын көру үшін Supabase тіркелгісі арқылы кіріңіз.'])+'</p></div>'+
+      '<form class="auth-form" id="authf"><label>'+L(['Email','Email'])+'<input id="auth-email" name="email" type="email" autocomplete="email" required></label>'+
+      '<label>'+L(['Пароль','Құпия сөз'])+'<input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="6"></label>'+
+      (S.authError?'<p class="auth-error">'+esc(S.authError)+'</p>':'')+
+      '<button class="btn primary" type="submit">'+L(['Войти','Кіру'])+'</button></form></section>';
+    return h;
+  }
   var summary=S.feedbackSummary;
   var total=summary?summary.total:0;
   var counts=summary?summary.counts:{easy:0,medium:0,hard:0};
-  var h='<section class="card" style="display:flex;flex-direction:column;gap:16px"><div><h2>'+L(['Панель преподавателя','Оқытушы панелі'])+'</h2><p class="sub" style="margin-top:6px">'+L(['Статистика сложностей загружается из Supabase.','Сауалдардың күрделілік статистикасы Supabase-тен жүктеледі.'])+'</p></div>'+
+  var h='<section class="card" style="display:flex;flex-direction:column;gap:16px"><div class="row" style="justify-content:space-between"><div><h2>'+L(['Панель преподавателя','Оқытушы панелі'])+'</h2><p class="sub" style="margin-top:6px">'+L(['Статистика сложностей загружается из Supabase.','Сауалдардың күрделілік статистикасы Supabase-тен жүктеледі.'])+'</p></div><button class="btn" data-a="logout">'+L(['Выйти','Шығу'])+'</button></div>'+
    '<div class="stats"><div><b>'+total+'</b><span>'+L(['всего оценок','жалпы баға'])+'</span></div><div><b>'+counts.easy+'</b><span>'+L(['легко','оңай'])+'</span></div><div><b>'+counts.medium+'</b><span>'+L(['средне','орташа'])+'</span></div><div><b>'+counts.hard+'</b><span>'+L(['тяжело','қиын'])+'</span></div></div>'+
    '<div><h3 style="margin-bottom:10px">'+L(['Где студенты чаще ошибаются в мини-практике, %','Студенттер шағын практикада жиі қателесетін тақырыптар, %'])+'</h3><div style="display:flex;flex-direction:column;gap:10px">';
   WEAK.forEach(function(w){h+='<div class="hbar"><span>'+L([w[0],w[1]])+'</span><div class="bar"><i style="width:'+w[2]*2+'%"></i></div><b>'+w[2]+'%</b></div>'});
@@ -568,13 +576,47 @@ function retryFeedbackQueue(){
     }).catch(function(){});
   }catch(e){}
 }
+function loadAuthSession(){
+  try{
+    var session=JSON.parse(localStorage.getItem('politmicro.supabase.auth')||'null');
+    if(session&&session.access_token&&session.user)S.auth=session;
+  }catch(e){}
+}
+function signIn(email,password){
+  S.authError='';
+  fetch(SUPABASE_URL+'/auth/v1/token?grant_type=password',{
+    method:'POST',
+    headers:{
+      'Content-Type':'application/json',
+      'apikey':SUPABASE_PUBLISHABLE_KEY
+    },
+    body:JSON.stringify({email:email,password:password})
+  }).then(function(response){
+    return response.json().then(function(body){if(!response.ok)throw new Error(body.msg||body.error_description||'auth_failed');return body});
+  }).then(function(session){
+    S.auth=session;
+    localStorage.setItem('politmicro.supabase.auth',JSON.stringify(session));
+    loadFeedbackSummary();
+    render();
+  }).catch(function(error){
+    S.authError=error.message==='Invalid login credentials'?L(['Неверный email или пароль','Email немесе құпия сөз дұрыс емес']):L(['Не удалось войти','Кіруге болмайды']);
+    render();
+  });
+}
+function signOut(){
+  try{localStorage.removeItem('politmicro.supabase.auth')}catch(e){}
+  S.auth=null;
+  S.feedbackSummary=null;
+  render();
+}
 function loadFeedbackSummary(){
+  if(!S.auth||!S.auth.access_token)return;
   fetch(SUPABASE_URL+'/rest/v1/rpc/feedback_summary',{
     method:'POST',
     headers:{
       'Content-Type':'application/json',
       'apikey':SUPABASE_PUBLISHABLE_KEY,
-      'Authorization':'Bearer '+SUPABASE_PUBLISHABLE_KEY
+      'Authorization':'Bearer '+S.auth.access_token
     },
     body:'{}'
   }).then(function(response){
@@ -620,8 +662,16 @@ document.addEventListener('click',function(e){
   else if(a==='tog'){S.sel[+d.i]=!S.sel[+d.i];render()}
   else if(a==='verify'){S.checked=true;render()}
   else if(a==='resetchk'){S.sel={};S.checked=false;render()}
+  else if(a==='logout')signOut();
 });
 document.addEventListener('submit',function(e){
+  if(e.target.id==='authf'){
+    e.preventDefault();
+    var email=document.getElementById('auth-email').value.trim();
+    var password=document.getElementById('auth-password').value;
+    if(email&&password)signIn(email,password);
+    return;
+  }
   if(e.target.id!=='sendf')return;e.preventDefault();var i=document.getElementById('msg');var v=(i.value||'').trim();if(!v)return;reply(v,null);
   var n=document.getElementById('msg');if(n)n.focus();
 });
@@ -639,6 +689,7 @@ document.addEventListener('keydown',function(e){
     if(S.step>0){S.step=S.step-1;render();e.preventDefault()}
   }
 });
+loadAuthSession();
 if('serviceWorker' in navigator){
   window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){})});
 }
