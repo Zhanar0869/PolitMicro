@@ -1,6 +1,6 @@
 var L_KEYS=['ru','kk'];
 var STORAGE_KEY='politmicro.state.v1';
-var S={lang:'ru',view:'course',step:0,ans:{},day:0,flipped:false,last:'',chat:[],sel:{},checked:false,fin:{},lesson:'pol'};
+var S={lang:'ru',view:'course',step:0,ans:{},day:0,flipped:false,last:'',chat:[],sel:{},checked:false,fin:{},lesson:'pol',feedback:{}};
 
 function saveState(){
   try{localStorage.setItem(STORAGE_KEY,JSON.stringify({version:1,state:S,deck:DECK}))}catch(e){}
@@ -9,7 +9,7 @@ function loadState(){
   try{
     var saved=JSON.parse(localStorage.getItem(STORAGE_KEY));
     if(!saved||saved.version!==1||!saved.state)return;
-    var allowed=['lang','view','step','ans','day','flipped','last','chat','sel','checked','fin','lesson'];
+    var allowed=['lang','view','step','ans','day','flipped','last','chat','sel','checked','fin','lesson','feedback'];
     allowed.forEach(function(key){
       if(saved.state[key]!==undefined)S[key]=saved.state[key];
     });
@@ -433,7 +433,16 @@ function view_lesson(){
       q.o.forEach(function(o,oi){
         var cls='opt';if(a!==undefined){if(oi===q.c)cls+=' ok';else if(oi===a)cls+=' no'}
         h+='<button class="'+cls+'" data-a="ans" data-q="'+qi+'" data-o="'+oi+'"'+(a!==undefined?' disabled':'')+'>'+L(o)+'</button>'});
-      if(a!==undefined)h+='<div class="fb"><b>'+(a===q.c?L(['Верно. ','Дұрыс. ']):L(['Не совсем. ','Дәл емес. ']))+'</b>'+L(q.e)+'</div>';
+      if(a!==undefined){
+        var feedbackKey=S.lesson+':'+qi;
+        var feedback=S.feedback&&S.feedback[feedbackKey];
+        h+='<div class="fb"><b>'+(a===q.c?L(['Верно. ','Дұрыс. ']):L(['Не совсем. ','Дәл емес. ']))+'</b>'+L(q.e)+'</div>';
+        h+='<div class="difficulty" data-feedback="'+esc(feedbackKey)+'"><span>'+L(['Насколько вопрос был сложным?','Сұрақ қаншалықты күрделі болды?'])+'</span><div class="row">';
+        [['easy','Легко','Оңай'],['medium','Средне','Орташа'],['hard','Тяжело','Қиын']].forEach(function(r){
+          h+='<button class="difficulty-btn'+(feedback===r[0]?' selected':'')+'" data-a="feedback" data-q="'+qi+'" data-r="'+r[0]+'"'+(feedback?' disabled':'')+'>'+L([r[1],r[2]])+'</button>';
+        });
+        h+='</div>'+(feedback?'<small>'+L(['Спасибо за обратную связь','Кері байланыс үшін рақмет'])+'</small>':'')+'</div>';
+      }
       h+='</div>'});
   }else{
     h+='<div class="fb" style="font-size:1.05rem;padding:16px">'+L(ls.sum)+'</div>'+
@@ -518,6 +527,37 @@ function go(v){
 function reply(txt,isPrompt){
   S.chat.push({who:'me',t:[txt,txt]});S.chat.push({who:'ai',t:isPrompt||DEFAULT_REPLY});render();
 }
+function submitFeedback(question,rating){
+  var id=String(Date.now())+'-'+Math.random().toString(16).slice(2);
+  var payload={id:id,lesson:S.lesson,question:question,lang:S.lang,rating:rating};
+  fetch('/api/feedback',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(payload)
+  }).then(function(response){
+    if(!response.ok)throw new Error('feedback_request_failed');
+  }).catch(function(){
+    try{
+      var queue=JSON.parse(localStorage.getItem('politmicro.feedback.queue')||'[]');
+      queue.push(payload);
+      localStorage.setItem('politmicro.feedback.queue',JSON.stringify(queue.slice(-100)));
+    }catch(e){}
+  });
+}
+function retryFeedbackQueue(){
+  try{
+    var queue=JSON.parse(localStorage.getItem('politmicro.feedback.queue')||'[]');
+    if(!queue.length)return;
+    Promise.all(queue.map(function(payload){
+      return fetch('/api/feedback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+        .then(function(response){return response.ok?payload:null});
+    })).then(function(sent){
+      var delivered=sent.filter(Boolean).map(function(x){return x.id});
+      var left=queue.filter(function(x){return delivered.indexOf(x.id)<0});
+      localStorage.setItem('politmicro.feedback.queue',JSON.stringify(left));
+    }).catch(function(){});
+  }catch(e){}
+}
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-a]');if(!b||b.disabled)return;var a=b.dataset.a,d=b.dataset;
   if(a==='lang'){S.lang=d.l;try{localStorage.setItem('pm-lang',S.lang)}catch(x){}render()}
@@ -530,6 +570,13 @@ document.addEventListener('click',function(e){
   else if(a==='next'){S.step=Math.min(4,S.step+1);render()}
   else if(a==='back'){S.step=Math.max(0,S.step-1);render()}
   else if(a==='ans'){S.ans[S.lesson+d.q]=+d.o;render()}
+  else if(a==='feedback'){
+    var feedbackKey=S.lesson+':'+d.q;
+    S.feedback=S.feedback||{};
+    S.feedback[feedbackKey]=d.r;
+    submitFeedback(d.q,d.r);
+    render();
+  }
   else if(a==='finish'){S.fin[S.lesson]=true;render()}
   else if(a==='flip'){S.flipped=true;render()}
   else if(a==='rate'){
@@ -564,3 +611,4 @@ if('serviceWorker' in navigator){
   window.addEventListener('load',function(){navigator.serviceWorker.register('./sw.js').catch(function(){})});
 }
 render();
+retryFeedbackQueue();

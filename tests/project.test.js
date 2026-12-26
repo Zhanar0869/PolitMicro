@@ -58,3 +58,21 @@ test('lesson supports keyboard steps, print layout, and no-JavaScript fallback',
   assert.match(css, /@media print/);
   assert.match(html, /<noscript>/);
 });
+
+test('lesson collects question difficulty feedback through a backend API', () => {
+  const js = read('app.js');
+  const css = read('styles.css');
+  assert.match(js, /Насколько вопрос был сложным/);
+  assert.match(js, /data-r=/);
+  assert.match(js, /fetch\('\/api\/feedback'/);
+  assert.match(js, /S\.feedback/);
+  assert.match(css, /\.difficulty-btn/);
+});
+
+test('server exposes feedback collection and summary endpoints', () => {
+  const js = read('server.js');
+  assert.match(js, /url\.pathname==='\/api\/feedback'/);
+  assert.match(js, /url\.pathname==='\/api\/feedback\/summary'/);
+  assert.match(js, /\['easy','medium','hard'\]/);
+  assert.match(js, /feedback\.jsonl/);
+});
